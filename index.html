@@ -157,5 +157,72 @@ var loadingText = document.querySelector("#loading-text");
       loadingText.style.display = "none";
     })();
     </script>
+    <div style="position:fixed; top:10px; right:10px; z-index:9999; display:flex; gap:8px;">
+  <button onclick="exportJSAB()" style="padding:6px 12px; background:#ff2a85; color:white; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">Export Save</button>
+  <button onclick="document.getElementById('importFile').click()" style="padding:6px 12px; background:#00e5ff; color:black; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">Import Save</button>
+  <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importJSAB(event)">
+</div>
+
+<script>
+function exportJSAB() {
+  let req = indexedDB.open('/idbfs');
+  req.onsuccess = (e) => {
+    let db = e.target.result;
+    if (!db.objectStoreNames.contains('FILE_DATA')) {
+      alert('No save found yet! Play a level first.');
+      return;
+    }
+    let tx = db.transaction('FILE_DATA', 'readonly');
+    let st = tx.objectStore('FILE_DATA');
+    let getAll = st.getAll();
+    let getKeys = st.getAllKeys();
+    getAll.onsuccess = () => {
+      getKeys.onsuccess = () => {
+        let out = getAll.result.map((v, i) => ({
+          k: getKeys.result[i],
+          v: {
+            timestamp: v.timestamp,
+            mode: v.mode,
+            contents: v.contents ? Array.from(v.contents) : null
+          }
+        }));
+        let a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], {type: 'application/json'}));
+        a.download = 'jsab_save.json';
+        a.click();
+      };
+    };
+  };
+}
+
+function importJSAB(event) {
+  let file = event.target.files[0];
+  if (!file) return;
+  let reader = new FileReader();
+  reader.onload = (ev) => {
+    let data = JSON.parse(ev.target.result);
+    let req = indexedDB.open('/idbfs');
+    req.onsuccess = (e) => {
+      let db = e.target.result;
+      let tx = db.transaction('FILE_DATA', 'readwrite');
+      let st = tx.objectStore('FILE_DATA');
+      data.forEach(item => {
+        let val = {
+          timestamp: new Date(item.v.timestamp),
+          mode: item.v.mode
+        };
+        if (item.v.contents) val.contents = new Uint8Array(item.v.contents);
+        st.put(val, item.k);
+      });
+      tx.oncomplete = () => {
+        alert('Save imported! Click OK to reload.');
+        location.reload();
+      };
+    };
+  };
+  reader.readAsText(file);
+}
+</script>
+
   </body>
 </html>
